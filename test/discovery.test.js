@@ -42,7 +42,7 @@ export default async function () {
   t.check('diagnostics have no availability block', diag.availability === undefined && lastPoll.availability === undefined)
   t.check('last poll is a timestamp', lastPoll.device_class === 'timestamp')
   t.check('last poll template survives a missing value',
-    lastPoll.value_template === "{{ value_json.lastPollOkAt if value_json.lastPollOkAt is defined else '' }}", lastPoll.value_template)
+    lastPoll.value_template === '{{ value_json.lastPollOkAt if value_json.lastPollOkAt is defined else none }}', lastPoll.value_template)
   t.check('counters are statistics-friendly', errors.state_class === 'total_increasing')
 
   t.section('identifiers are stable (renames depend on them)')

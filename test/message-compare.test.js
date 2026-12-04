@@ -45,6 +45,9 @@ export default async function () {
   t.check('lastChecked alone is not a change',
     MessageCompare({ a: 1, lastChecked: 1 }, { a: 1, lastChecked: 2 }).length === 0,
     MessageCompare({ a: 1, lastChecked: 1 }, { a: 1, lastChecked: 2 }))
+  t.check('a missing lastChecked is reported once, not twice',
+    MessageCompare({ a: 1, lastChecked: 1 }, { a: 1 }).length === 1,
+    MessageCompare({ a: 1, lastChecked: 1 }, { a: 1 }))
 
   return t.result()
 }

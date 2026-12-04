@@ -16,11 +16,12 @@ export const MessageCompare = function (obj1, obj2) {
 
     // ignoring lastChecked only if has a valid value on both
     if (key === 'lastChecked') {
+      // a missing one is a real difference, but reporting it once is enough:
+      // the typeof check below would otherwise name the same missing key twice
       if (!value1 || !value2) {
         differences.push(diffString(key, value1, value2))
-      } else {
-        continue
       }
+      continue
     }
 
     if (typeof value1 !== typeof value2) {

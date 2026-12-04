@@ -177,9 +177,11 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
   const deviceConfig = {
     identifiers: `${alarmId}`,
     manufacturer: (config.branding && config.branding.manufacturer) || 'Meian',
-    model: deviceInfo.name,
+    // GetNet can fail (or answer after GetZone) while the zones are already
+    // cached: discovery must not crash on the missing device info
+    model: deviceInfo && deviceInfo.name,
     // Use a more specific device name to avoid entity name collisions with HA rules (entity name cannot equal or start with device name)
-    name: `${(config.name || deviceInfo.name || 'iAlarm Security Panel')}${(config.branding && config.branding.deviceNameSuffix) || ''}`,
+    name: `${(config.name || (deviceInfo && deviceInfo.name) || 'iAlarm Security Panel')}${(config.branding && config.branding.deviceNameSuffix) || ''}`,
     sw_version: `ialarm-mqtt ${pjson.version}`
   }
   /*
@@ -583,9 +585,10 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
         config.hadiscovery.topics.lastPollConfig,
         'last_poll',
         'Last poll',
-        // empty until the first successful read, so HA leaves the state unknown
-        // instead of rejecting an invalid timestamp
-        "{{ value_json.lastPollOkAt if value_json.lastPollOkAt is defined else '' }}",
+        // none until the first successful read: HA maps the "None" template
+        // result to an unknown state silently, while an empty string makes the
+        // timestamp parser log "Invalid state message" at every bridge start
+        '{{ value_json.lastPollOkAt if value_json.lastPollOkAt is defined else none }}',
         { device_class: 'timestamp' }),
       configSensorDiagnostic(
         config.hadiscovery.topics.connectionErrorsConfig,

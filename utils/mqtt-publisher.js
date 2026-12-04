@@ -1,4 +1,4 @@
-import { MeianLogger } from 'ialarm'
+import { MeianConnection, MeianLogger } from 'ialarm'
 import IAlarmHaDiscovery from './mqtt-hadiscovery.js'
 import { configHandler } from './config-handler.js'
 import mqtt from 'mqtt'
@@ -175,6 +175,16 @@ export const MqttPublisher = function (config) {
   }
 
   this.connectAndSubscribe = function (alarmCommands, onConnected, onDisconnected) {
+    const self = this
+    // publishConnectionStatus owns this topic's payload shape: the connection
+    // binary sensor reads connectionStatus off the same topic, so an ack
+    // without it makes the Home Assistant templates error out on every switch
+    // flip. The cache reset guarantees the ack goes out even when the payload
+    // is identical to the previous one.
+    const ackConfigSwitch = function () {
+      _resetCache(config.topics.alarm.configStatus)
+      self.publishConnectionStatus(!MeianConnection.status.isDisconnected(), 'OK')
+    }
     const clientId = config.mqtt.clientId || 'ialarm-mqtt-' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
     logger.info(`MQTT connecting to broker ${config.mqtt.host}:${config.mqtt.port} with cliendId ${clientId}`)
     client = mqtt.connect('mqtt://' + config.mqtt.host + ':' + config.mqtt.port, {
@@ -234,20 +244,12 @@ export const MqttPublisher = function (config) {
           // request to clear the configs first
           alarmCommands.discovery(on, true)
         }
-        _publish(config.topics.alarm.configStatus, {
-          cacheClear: 'OFF',
-          discoveryClear: 'OFF',
-          cancel: 'OFF'
-        })
+        ackConfigSwitch()
       } else if (topic === config.topics.alarm.resetCache) { // any payload
         if (alarmCommands.resetCache) {
           alarmCommands.resetCache()
         }
-        _publish(config.topics.alarm.configStatus, {
-          cacheClear: 'OFF',
-          discoveryClear: 'OFF',
-          cancel: 'OFF'
-        })
+        ackConfigSwitch()
       } else {
         // arm/disarm topic
         const armRegex = new RegExp(config.topics.alarm.command

@@ -97,6 +97,18 @@ export default async function () {
     m.topic.endsWith('/alarm/configStatus') && m.payload.includes('Cannot read'))
   t.check('an empty push event is skipped without error', pushErrors.length === 0, pushErrors.map(e => e.payload))
 
+  t.section('config switch acks')
+  // the ack used to carry only the switch keys: the connection binary sensor
+  // reads connectionStatus off the same topic and its templates errored out
+  // on every switch flip
+  broker.clear()
+  broker.publish(config.topics.alarm.resetCache, 'ON')
+  await wait(1000)
+  const acks = broker.messages.filter(m => m.topic === config.topics.alarm.configStatus)
+  t.check('every configStatus message carries the connection status',
+    acks.length > 0 && acks.every(a => JSON.parse(a.payload).connectionStatus !== undefined),
+    acks.map(a => a.payload.slice(0, 100)))
+
   // same as the reconnection suite: the bridge is still running, so the broker
   // stays up and this process exits instead
   return t.result()
