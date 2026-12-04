@@ -5,12 +5,12 @@ import { configHandler } from './utils/config-handler.js'
 import { Diagnostics } from './utils/diagnostics.js'
 
 export const ialarmMqtt = (config) => {
-  const logger = MeianLogger(config.debug ? 'debug' : 'info')
-
   if (!config) {
     console.error('Please provide a valid config.json')
     process.exit(1)
   }
+
+  const logger = MeianLogger(config.debug ? 'debug' : 'info')
 
   let errorCount = 0
   let discovered = false
@@ -339,7 +339,7 @@ export const ialarmMqtt = (config) => {
 
     try {
       const data = pushResponse.data
-      if (data || !data.zone) {
+      if (data && data.zone) {
         const zoneCache = getZoneCache(data.zone)
         if (zoneCache) {
           data.name = zoneCache.name || data.zoneName

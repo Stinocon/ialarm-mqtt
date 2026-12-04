@@ -67,6 +67,8 @@ export const __test = {
   commandResponse: () => cbs.response && cbs.response({
     payloads: { data: { SetAlarmStatus: 'ARMED_AWAY' } }
   }),
+  /** an event pushed by the panel; data may be missing entirely */
+  pushEvent: (data) => cbs.push && cbs.push({ data }),
   counters: () => ({ fetch: counters.fetch, commands: counters.commands.slice(-3) }),
   resetCounters: () => { counters.fetch = 0; counters.commands = [] }
 }

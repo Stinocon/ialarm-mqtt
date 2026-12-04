@@ -44,7 +44,10 @@ export const MqttPublisher = function (config) {
 
   const _resetCache = function (topic) {
     if (topic) {
-      _cache.data[topic].lastChecked = 0
+      // the topic may never have been published (and so never cached)
+      if (_cache.data[topic]) {
+        _cache.data[topic].lastChecked = 0
+      }
     } else if (_cache.data) {
       for (const key in _cache.data) {
         const item = _cache.data[key]
@@ -245,7 +248,7 @@ export const MqttPublisher = function (config) {
         const armRegex = new RegExp(config.topics.alarm.command
           .replace('/', '/')
           /* eslint-disable-next-line no-template-curly-in-string */
-          .replace('${areaId}', '(\\d{1,2})'), 'gm')
+          .replace('${areaId}', '(\\d{1,3})'), 'gm')
         const armMatch = armRegex.exec(topic)
         if (armMatch) {
           const numArea = armMatch[1]
@@ -259,11 +262,11 @@ export const MqttPublisher = function (config) {
         }
 
         // bypass topic
-        // "ialarm\/alarm\/zone\/(\\d{1,2})\/bypass"
+        // "ialarm\/alarm\/zone\/(\\d{1,3})\/bypass"
         const topicRegex = new RegExp(config.topics.alarm.bypass
           .replace('/', '/')
           /* eslint-disable-next-line no-template-curly-in-string */
-          .replace('${zoneId}', '(\\d{1,2})'), 'gm')
+          .replace('${zoneId}', '(\\d{1,3})'), 'gm')
         const match = topicRegex.exec(topic)
         if (match) {
           const zoneNumber = match[1]

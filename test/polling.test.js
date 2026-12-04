@@ -66,6 +66,32 @@ export default async function () {
   await wait(1500)
   t.check('the watchdog brings the polling back', fake.__test.counters().fetch > 2, fake.__test.counters())
 
+  t.section('command topics accept three-digit zone numbers')
+  // the panel supports 128 zones; the topic regexes used to stop at two digits
+  const bypassTopic100 = config.topics.alarm.bypass.replace('${zoneId}', '100')
+  fake.__test.resetCounters()
+  broker.publish(bypassTopic100, 'ON')
+  await wait(800)
+  t.check('bypass on zone 100 reaches the panel', fake.__test.counters().commands.includes('SetByWay'), fake.__test.counters())
+  fake.__test.resetCounters()
+  broker.publish(bypassTopic100, 'not-a-command')
+  await wait(800)
+  t.check('an invalid bypass payload is ignored', !fake.__test.counters().commands.includes('SetByWay'), fake.__test.counters())
+
+  t.section('push events')
+  broker.clear()
+  fake.__test.pushEvent({ zone: 6, content: 'Test evento' })
+  await wait(800)
+  t.check('a push event with a zone is published', broker.topics('/alarm/event').length > 0, broker.topics('/alarm/event'))
+  broker.clear()
+  fake.__test.pushEvent(undefined)
+  await wait(800)
+  // poll ticks also publish configStatus (with message OK): only a crash in
+  // the push handler would surface as an error message here
+  const pushErrors = broker.messages.filter(m =>
+    m.topic.endsWith('/alarm/configStatus') && m.payload.includes('Cannot read'))
+  t.check('an empty push event is skipped without error', pushErrors.length === 0, pushErrors.map(e => e.payload))
+
   // same as the reconnection suite: the bridge is still running, so the broker
   // stays up and this process exits instead
   return t.result()
