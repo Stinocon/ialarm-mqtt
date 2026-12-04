@@ -44,6 +44,23 @@ export const startBroker = async function () {
     publish: (topic, payload) => watcher.publish(topic, payload),
     clear: () => { messages.length = 0 },
     /**
+     * What a client subscribing now would receive. Per the MQTT spec the broker
+     * only forwards the retain flag on retained delivery (live delivery always
+     * carries 0), so this is the way to tell what was actually published with
+     * retain — the watcher above cannot see it.
+     */
+    retained: () => new Promise(resolve => {
+      const late = mqtt.connect(`mqtt://127.0.0.1:${port}`)
+      const received = []
+      late.on('connect', () => late.subscribe('#', () => {}))
+      late.on('message', (topic, payload, packet) => {
+        received.push({ topic, payload: payload.toString(), retained: !!(packet && packet.retain) })
+      })
+      setTimeout(() => {
+        late.end(false, () => resolve(received))
+      }, 800)
+    }),
+    /**
      * Only safe when nothing under test reacts to losing the broker: the bridge
      * exits the process when its MQTT connection drops, so suites that start
      * ialarmMqtt leave the broker up and let the runner exit instead.

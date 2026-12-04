@@ -23,7 +23,7 @@ This fork provides **critical fixes and improvements** over the original:
 | **Panel unreachable at start** | ❌ Bridge hangs until restarted | ✅ **Retries forever with backoff** (5s → 60s) |
 | **Polling during a command** | ❌ Never actually suspended (competed for the single TCP link) | ✅ **Suspended and resumed**, with a 30s watchdog |
 | **Change detection** | ❌ Nested values never compared (stale entities until the cache expired) | ✅ **Fixed** — see `npm test` |
-| **Tests** | ❌ None | ✅ **74 checks** against a real broker, no panel needed |
+| **Tests** | ❌ None | ✅ **77 checks** against a real broker, no panel needed |
 | **Connection** | Single connection only | ⚠️ **Single connection only** (hardware limitation) |
 
 > ⚠️ **Disclaimer — "vibecoded" fork.** All enhancements and fixes in this fork (vs the

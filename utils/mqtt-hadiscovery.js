@@ -1,10 +1,10 @@
 /* eslint-disable no-template-curly-in-string */
 
 import { MeianLogger } from 'ialarm'
-import { configHandler }  from './config-handler.js'
+import { configHandler } from './config-handler.js'
 import fs from 'fs'
 import path from 'path'
-import { fileURLToPath, pathToFileURL } from 'url'
+import { fileURLToPath } from 'url'
 const __filename = fileURLToPath(import.meta.url)
 const __dirname = path.dirname(__filename)
 const pkgPath = path.resolve(__dirname, '../package.json')
@@ -22,25 +22,25 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
    * @param {string} zoneName - The cleaned zone name
    * @returns {string} - More sensible device name
    */
-  function getDeviceTypeFromZoneName(zoneName) {
+  function getDeviceTypeFromZoneName (zoneName) {
     const lower = zoneName.toLowerCase()
-    
+
     // Mapping per nomi più sensati
     const deviceTypes = {
-      'cucina_tavolo': 'sicurezza_cucina',
-      'sala_tavolo': 'sicurezza_sala',
-      'tavolo': 'sicurezza',
-      'cucina': 'sicurezza_cucina',
-      'sala': 'sicurezza_sala',
-      'corridoio': 'pir_corridoio',
-      'ingresso': 'sicurezza_ingresso',
-      'bagno': 'sicurezza_bagno',
-      'camera': 'sicurezza_camera',
-      'studio': 'sicurezza_studio',
-      'garage': 'sicurezza_garage',
-      'cantina': 'sicurezza_cantina'
+      cucina_tavolo: 'sicurezza_cucina',
+      sala_tavolo: 'sicurezza_sala',
+      tavolo: 'sicurezza',
+      cucina: 'sicurezza_cucina',
+      sala: 'sicurezza_sala',
+      corridoio: 'pir_corridoio',
+      ingresso: 'sicurezza_ingresso',
+      bagno: 'sicurezza_bagno',
+      camera: 'sicurezza_camera',
+      studio: 'sicurezza_studio',
+      garage: 'sicurezza_garage',
+      cantina: 'sicurezza_cantina'
     }
-    
+
     return deviceTypes[lower] || zoneName
   }
 
@@ -49,52 +49,52 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
    * @param {string} zoneName - Original zone name like "zona_2_finestra_cucina_finestra_cucina"
    * @returns {string} - Clean name like "finestra_cucina"
    */
-  function cleanZoneName(zoneName) {
+  function cleanZoneName (zoneName) {
     logger.debug(`cleanZoneName INPUT: "${zoneName}"`)
-    
+
     if (!zoneName) {
       logger.debug('cleanZoneName: Invalid input, returning empty string')
       return ''
     }
-    
+
     let cleaned = zoneName.toLowerCase()
-    
+
     // Step 1: Remove zone prefixes (zona_2_, zone_15_, etc.)
     cleaned = cleaned.replace(/^zona?_\d+_/, '')
     logger.debug(`cleanZoneName: After prefix removal: "${cleaned}"`)
-    
+
     // Step 2: Fix duplicazioni: word1_word2_word1_word2 -> word1_word2
     const parts = cleaned.split('_')
     if (parts.length >= 2) {
       const half = Math.floor(parts.length / 2)
       const firstHalf = parts.slice(0, half).join('_')
       const secondHalf = parts.slice(half).join('_')
-      
+
       if (firstHalf === secondHalf && firstHalf.length > 0) {
         cleaned = firstHalf
         logger.debug(`cleanZoneName: Removed full duplication: "${cleaned}"`)
       }
     }
-    
+
     // Step 3: Fix pattern singoli dopo aver fixato le duplicazioni
     cleaned = cleaned.replace(/^(\w+)_\1$/, '$1')
     logger.debug(`cleanZoneName: After single word duplication fix: "${cleaned}"`)
-    
+
     // Step 4: Fix specifici per nomi italiani
     const nameMap = {
-      'finestra_ingress': 'finestra_ingresso',
-      'finestra_sx_sala': 'finestra_sinistra_sala',
-      'finestra_dx_sala': 'finestra_destra_sala',
-      'porta_ingress': 'porta_ingresso',
-      'porta_sx_sala': 'porta_sinistra_sala',
-      'porta_dx_sala': 'porta_destra_sala'
+      finestra_ingress: 'finestra_ingresso',
+      finestra_sx_sala: 'finestra_sinistra_sala',
+      finestra_dx_sala: 'finestra_destra_sala',
+      porta_ingress: 'porta_ingresso',
+      porta_sx_sala: 'porta_sinistra_sala',
+      porta_dx_sala: 'porta_destra_sala'
     }
-    
+
     cleaned = nameMap[cleaned] || cleaned
-    
+
     // Step 5: Applica mapping per nomi più sensati
     cleaned = getDeviceTypeFromZoneName(cleaned)
-    
+
     logger.debug(`cleanZoneName: FINAL RESULT: "${zoneName}" -> "${cleaned}"`)
     return cleaned
   }
@@ -104,19 +104,19 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
    * @param {string} zoneName - The original zone name
    * @returns {string} - Clean display name like "Finestra Ingresso"
    */
-  function getCleanDeviceName(zoneName) {
+  function getCleanDeviceName (zoneName) {
     const cleaned = cleanZoneName(zoneName)
-    
+
     if (!cleaned) {
       return 'Unknown Device'
     }
-    
+
     const result = cleaned
       .split('_')
       .map(word => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ')
       .replace(/Pir/g, 'PIR')
-    
+
     logger.debug(`getCleanDeviceName: "${zoneName}" -> "${result}"`)
     return result
   }
@@ -127,53 +127,24 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
    * @param {string} sensorType - The sensor type
    * @returns {string} - Display name like "Finestra Cucina Batteria"
    */
-  function getDisplayName(cleanName, sensorType) {
+  function getDisplayName (cleanName, sensorType) {
     const displayBase = cleanName
       .split('_')
       .map(word => word.charAt(0).toUpperCase() + word.slice(1))
       .join(' ')
       .replace(/Pir/g, 'PIR')
-    
+
     const suffixes = {
       fault: ' Stato',
-      battery: ' Batteria', 
+      battery: ' Batteria',
       connectivity: ' Connessione',
       alarm: '',
       bypass: ' Bypass'
     }
-    
+
     const result = displayBase + (suffixes[sensorType] || '')
     logger.debug(`getDisplayName: "${cleanName}" (${sensorType}) -> "${result}"`)
     return result
-  }
-
-  /**
-   * Create elegant name for DISPLAY (no dashes, proper format)
-   * @param {string} zoneName - The original zone name
-   * @param {string} type - The sensor type  
-   * @returns {string} - Format: "Porta Studio Batteria"
-   */
-  function createElegantName(zoneName, type) {
-    const cleanName = cleanZoneName(zoneName)
-    return getDisplayName(cleanName, type)
-  }
-
-  /**
-   * Get type display name in Italian
-   * @param {string} type - The sensor type
-   * @returns {string} - Italian display name
-   */
-  function getTypeDisplayName(type) {
-    const typeMap = {
-      'battery': 'Batteria',
-      'bypass': 'Bypass', 
-      'fault': 'Stato',
-      'alarm': '', // No suffix for main alarm sensor
-      'connectivity': 'Connessione',
-      'motion': 'Movimento'
-    }
-    
-    return typeMap[type.toLowerCase()] || ''
   }
 
   /**
@@ -183,22 +154,22 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
    * @param {number} zoneId - The zone ID
    * @returns {string} - Clean unique ID like "ialarm_sicurezza_cucina_battery_4_v12"
    */
-  function generateCleanUniqueId(zoneName, type, zoneId) {
+  function generateCleanUniqueId (zoneName, type, zoneId) {
     const cleanBase = cleanZoneName(zoneName).replace(/[^a-z0-9_]/g, '')
-    
+
     // Map types to English for unique ID
     const typeMap = {
-      'battery': 'battery',
-      'bypass': 'bypass',
-      'fault': 'fault',
-      'alarm': 'alarm',
-      'connectivity': 'connectivity',
-      'motion': 'motion'
+      battery: 'battery',
+      bypass: 'bypass',
+      fault: 'fault',
+      alarm: 'alarm',
+      connectivity: 'connectivity',
+      motion: 'motion'
     }
-    
+
     const cleanType = typeMap[type.toLowerCase()] || type.toLowerCase()
     const result = `ialarm_${cleanBase}_${cleanType}_${zoneId}_v12`
-    
+
     logger.debug(`generateCleanUniqueId: "${zoneName}" (${type}, ${zoneId}) -> "${result}"`)
     return result
   }
@@ -215,14 +186,14 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
   causes in validate_mapping raise er.MultipleInvalid(errors) voluptuous.error.MultipleInvalid: expected a list @ data['device']['connections'][0]
   if(deviceInfo.mac){
     deviceConfig.connections = ['mac', deviceInfo.mac.toLowerCase()]
-  }*/
+  } */
 
   function getZoneDevice (zone) {
     return {
       ...deviceConfig,
       identifiers: [`${alarmId}_zone_${zone.id}`],
       // Use clean device name for display
-      name: getCleanDeviceName(zone.name),  // "Finestra Ingresso"
+      name: getCleanDeviceName(zone.name), // "Finestra Ingresso"
       model: zone.type || 'Binary Sensor'
     }
   }
@@ -259,18 +230,16 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
      * @returns
      */
   const configSensorFault = function (zone, i) {
-    const cleanName = cleanZoneName(zone.name)  // "sicurezza_cucina"
-    const entityName = `zone_${zone.id}_${cleanName}_stato`     // "zone_4_sicurezza_cucina_stato"
-    const displayName = getDisplayName(cleanName, 'fault')  // "Sicurezza Cucina Stato"
-    
-    logger.debug(`configSensorFault: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
-    
-    const message = configBinarySensors(zone, i, 'Motion', 'safety', 'fault', 
-      config.hadiscovery.topics.sensorConfig, false, entityName)
-    
-    if (!reset) {
-      const zoneName = config.hadiscovery.zoneName
+    const cleanName = cleanZoneName(zone.name) // "sicurezza_cucina"
+    const entityName = `zone_${zone.id}_${cleanName}_stato` // "zone_4_sicurezza_cucina_stato"
+    const displayName = getDisplayName(cleanName, 'fault') // "Sicurezza Cucina Stato"
 
+    logger.debug(`configSensorFault: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
+
+    const message = configBinarySensors(zone, i, 'Motion', 'safety', 'fault',
+      config.hadiscovery.topics.sensorConfig, false, entityName)
+
+    if (!reset) {
       // optional
       let icon
       let deviceClass
@@ -307,15 +276,15 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
      * @returns
      */
   const configSensorBattery = function (zone, i) {
-    const cleanName = cleanZoneName(zone.name)  // "sicurezza_cucina"
-    const entityName = `zone_${zone.id}_${cleanName}_batteria`  // "zone_4_sicurezza_cucina_batteria"
-    const displayName = getDisplayName(cleanName, 'battery')  // "Sicurezza Cucina Batteria"
-    
+    const cleanName = cleanZoneName(zone.name) // "sicurezza_cucina"
+    const entityName = `zone_${zone.id}_${cleanName}_batteria` // "zone_4_sicurezza_cucina_batteria"
+    const displayName = getDisplayName(cleanName, 'battery') // "Sicurezza Cucina Batteria"
+
     logger.debug(`configSensorBattery: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
-    
-    const message = configBinarySensors(zone, i, 'Battery', 'battery', 'lowbat', 
+
+    const message = configBinarySensors(zone, i, 'Battery', 'battery', 'lowbat',
       config.hadiscovery.topics.sensorBatteryConfig, false, entityName)
-    
+
     if (!reset) {
       message.payload.name = displayName
       message.payload.unique_id = generateCleanUniqueId(zone.name, 'battery', zone.id)
@@ -330,15 +299,15 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
      * @returns
      */
   const configSensorConnectivity = function (zone, i) {
-    const cleanName = cleanZoneName(zone.name)      // "sicurezza_cucina"
-    const entityName = `zone_${zone.id}_${cleanName}_connessione`   // "zone_4_sicurezza_cucina_connessione"  
-    const displayName = getDisplayName(cleanName, 'connectivity')  // "Sicurezza Cucina Connessione"
-    
+    const cleanName = cleanZoneName(zone.name) // "sicurezza_cucina"
+    const entityName = `zone_${zone.id}_${cleanName}_connessione` // "zone_4_sicurezza_cucina_connessione"
+    const displayName = getDisplayName(cleanName, 'connectivity') // "Sicurezza Cucina Connessione"
+
     logger.debug(`configSensorConnectivity: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
-    
-    const message = configBinarySensors(zone, i, 'Connectivity', 'connectivity', 'wirelessLoss', 
+
+    const message = configBinarySensors(zone, i, 'Connectivity', 'connectivity', 'wirelessLoss',
       config.hadiscovery.topics.sensorConnectivityConfig, true, entityName)
-    
+
     if (!reset) {
       message.payload.name = displayName
       message.payload.unique_id = generateCleanUniqueId(zone.name, 'connectivity', zone.id)
@@ -353,12 +322,12 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
      * @returns
      */
   const configSensorAlarm = function (zone, i) {
-    const cleanName = cleanZoneName(zone.name)  // "sicurezza_cucina"
-    const entityName = `zone_${zone.id}_${cleanName}`               // "zone_4_sicurezza_cucina" (no suffix for main)
-    const displayName = getDisplayName(cleanName, 'alarm')  // "Sicurezza Cucina"
-    
+    const cleanName = cleanZoneName(zone.name) // "sicurezza_cucina"
+    const entityName = `zone_${zone.id}_${cleanName}` // "zone_4_sicurezza_cucina" (no suffix for main)
+    const displayName = getDisplayName(cleanName, 'alarm') // "Sicurezza Cucina"
+
     logger.debug(`configSensorAlarm: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
-    
+
     const message = configBinarySensors(zone, i, 'Alarm', 'safety', 'alarm',
       config.hadiscovery.topics.sensorAlarmConfig, false, entityName)
 
@@ -391,7 +360,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
       const cleanBase = cleanName.replace(/[^a-z0-9_]/g, '')
       const displayName = `${getDisplayName(cleanName, 'alarm')} ID Zona`
       const stateTopic = _getTopic(config.topics.sensors.zone.state, {
-        zoneId: zoneId
+        zoneId
       })
       payload = {
         name: displayName,
@@ -411,7 +380,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     }
     return {
       topic: _getTopic(config.hadiscovery.topics.sensorZoneIdConfig, {
-        zoneId: zoneId
+        zoneId
       }),
       payload
     }
@@ -442,7 +411,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
       }
 
       const stateTopic = _getTopic(config.topics.sensors.zone.state, {
-        zoneId: zoneId
+        zoneId
       })
 
       payload = {
@@ -465,7 +434,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     }
     return {
       topic: _getTopic(topic, {
-        zoneId: zoneId
+        zoneId
       }),
       payload
     }
@@ -640,30 +609,28 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
      * @returns
      */
   const configSwitchBypass = function (zone, index) {
-    const zoneName = config.hadiscovery.zoneName || 'Zone'
-    const bypassName = config.hadiscovery.bypass.name || 'Bypass'
     let payload = ''
     const zoneId = zone.id
     if (!reset) {
       const stateTopic = _getTopic(config.topics.sensors.zone.state, {
-        zoneId: zoneId
+        zoneId
       })
 
-      const cleanName = cleanZoneName(zone.name)  // "sicurezza_cucina"
-      const entityName = `zone_${zone.id}_${cleanName}_bypass`    // "zone_4_sicurezza_cucina_bypass"
-      const displayName = getDisplayName(cleanName, 'bypass')  // "Sicurezza Cucina Bypass"
-      
+      const cleanName = cleanZoneName(zone.name) // "sicurezza_cucina"
+      const entityName = `zone_${zone.id}_${cleanName}_bypass` // "zone_4_sicurezza_cucina_bypass"
+      const displayName = getDisplayName(cleanName, 'bypass') // "Sicurezza Cucina Bypass"
+
       logger.debug(`configSwitchBypass: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
-      
+
       payload = {
-        name: displayName,  // Use decent display name
+        name: displayName, // Use decent display name
         availability: getAvailability(),
         state_topic: stateTopic,
         value_template: `{{ '${config.payloads.sensorOn}' if value_json.bypass else '${config.payloads.sensorOff}' }}`,
         payload_on: config.payloads.sensorOn,
         payload_off: config.payloads.sensorOff,
         command_topic: _getTopic(config.topics.alarm.bypass, {
-          zoneId: zoneId
+          zoneId
         }),
         unique_id: generateCleanUniqueId(zone.name, 'bypass', zone.id),
         icon: config.hadiscovery.bypass.icon,
@@ -673,7 +640,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     }
     return {
       topic: _getTopic(config.hadiscovery.topics.bypassConfig, {
-        zoneId: zoneId
+        zoneId
       }),
       payload
     }
@@ -750,7 +717,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     if (!reset) {
       // only 1 switch for all areas?
       const commandTopic = _getTopic(config.topics.alarm.command, {
-        areaId: areaId
+        areaId
       })
       payload = {
         // Avoid device name prefix to comply with HA 2024.2.0 naming rules
@@ -777,7 +744,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     let payload = ''
     if (!reset) {
       const commandTopic = _getTopic(config.topics.alarm.command, {
-        areaId: areaId
+        areaId
       })
       payload = {
         // Keep a friendly alarm name but avoid generic device name repetition in entities
@@ -805,7 +772,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     }
     return {
       topic: _getTopic(config.hadiscovery.topics.alarmConfig, {
-        areaId: areaId
+        areaId
       }),
       payload
     }
@@ -831,43 +798,43 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
       logger.debug('Creating reset cleanup messages...')
       messages.push(configCleanup('${discoveryPrefix}/alarm_control_panel/ialarm/config'))
       messages.push(configCleanup('${discoveryPrefix}/sensor/ialarm/error/config'))
-      messages.push(configCleanup('ialarm/alarm/error')) 
+      messages.push(configCleanup('ialarm/alarm/error'))
       logger.debug(`Created ${messages.length} reset cleanup messages`)
     }
 
-    //iterating all 128 zones
+    // iterating all 128 zones
     const maxZones = configHandler.getMaxZones()
     const zonesArray = Array.isArray(zones) ? zones : []
-    
+
     logger.debug(`Starting zone iteration: maxZones=${maxZones}, zones.length=${zonesArray.length}`)
-    
+
     for (let i = 0; i < maxZones; i++) {
       if (i % 10 === 0) {
         logger.debug(`Processing zone ${i}/${maxZones}...`)
       }
-      
+
       let zone
-      
+
       try {
         if (reset) {
           zone = { id: i + 1, name: `Zone_${i + 1}` }
         } else {
           zone = zonesArray[i]
-          
+
           if (!zone) {
             logger.debug(`HA discovery config: ignoring zone ${i} (GetZone did not return any info on this zone)`)
             continue
           }
-          
+
           if (typeof zone.id === 'undefined') {
             zone.id = i + 1
           }
-          
+
           if (typeof zone.name === 'undefined' || zone.name === null) {
             logger.warn(`Zone ${zone.id} has no name, using default`)
             zone.name = `Zone_${zone.id}`
           }
-          
+
           if (zone.typeId === 0) {
             logger.debug(`HA discovery config: ignoring unused zone ${zone.id} (typeId = 0)`)
             continue
@@ -879,31 +846,30 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
           continue
         }
 
-      // cleanup old topics structures
-      if (reset) {
-        messages.push(configCleanup('${discoveryPrefix}/binary_sensor/ialarm/${zoneId}/config', zone))
-        messages.push(configCleanup('${discoveryPrefix}/sensor/ialarm${zoneId}/battery/config', zone))
+        // cleanup old topics structures
+        if (reset) {
+          messages.push(configCleanup('${discoveryPrefix}/binary_sensor/ialarm/${zoneId}/config', zone))
+          messages.push(configCleanup('${discoveryPrefix}/sensor/ialarm${zoneId}/battery/config', zone))
         // messages.push(configCleanup("${discoveryPrefix}/sensor/${zoneId}/battery/config", zone));
-      }
+        }
 
-      // binary sensors
-      if (reset || configHandler.isFeatureEnabled(config, 'sensors')) {
-        messages.push(configSensorFault(zone, i))
-        messages.push(configSensorBattery(zone, i))
-        messages.push(configSensorAlarm(zone, i))
-        messages.push(configSensorConnectivity(zone, i))
-      }
+        // binary sensors
+        if (reset || configHandler.isFeatureEnabled(config, 'sensors')) {
+          messages.push(configSensorFault(zone, i))
+          messages.push(configSensorBattery(zone, i))
+          messages.push(configSensorAlarm(zone, i))
+          messages.push(configSensorConnectivity(zone, i))
+        }
 
-      // bypass switches
-      if (reset || configHandler.isFeatureEnabled(config, 'bypass')) {
-        messages.push(configSwitchBypass(zone, i))
-      }
+        // bypass switches
+        if (reset || configHandler.isFeatureEnabled(config, 'bypass')) {
+          messages.push(configSwitchBypass(zone, i))
+        }
 
-      // diagnostic zone id sensor (panel zone number -> room mapping)
-      if (reset || configHandler.isFeatureEnabled(config, 'zoneId')) {
-        messages.push(configSensorZoneId(zone))
-      }
-
+        // diagnostic zone id sensor (panel zone number -> room mapping)
+        if (reset || configHandler.isFeatureEnabled(config, 'zoneId')) {
+          messages.push(configSensorZoneId(zone))
+        }
       } catch (error) {
         logger.error(`Error processing zone ${i}: ${error.message}`)
         continue // ✅ FIX: Continua con la prossima zona invece di fallire tutto
@@ -954,4 +920,3 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     return validMessages
   }
 }
-

@@ -152,7 +152,9 @@ export const MqttPublisher = function (config) {
 
     if (client) {
       options = options || {}
-      options.retain = config.mqtt.retain || false
+      // an explicit retain (the discovery configs need it to survive a broker
+      // restart) wins over the global mqtt.retain setting
+      options.retain = options.retain !== undefined ? options.retain : (config.mqtt.retain || false)
 
       let payload = data
       if (typeof data !== 'string') {
@@ -179,7 +181,10 @@ export const MqttPublisher = function (config) {
       username: config.mqtt.username,
       password: config.mqtt.password,
       clientId,
-      will: { topic: config.topics.availability, payload: config.payloads.alarmNotvailable }
+      // the will has to carry the same retain as the online message it replaces:
+      // a non-retained "offline" leaves a retained "online" stuck on the broker
+      // when the bridge dies uncleanly, and the panel looks up forever
+      will: { topic: config.topics.availability, payload: config.payloads.alarmNotvailable, retain: config.mqtt.retain || false }
     })
 
     client.on('connect', function () {
@@ -523,7 +528,7 @@ export const MqttPublisher = function (config) {
         return
       }
     }
-    
+
     if (now - lastDiscoveryCompletedAt < DISCOVERY_COOLDOWN_MS) {
       logger.info(`Discovery cooldown active (${DISCOVERY_COOLDOWN_MS}ms). Skipping.`)
       return
@@ -538,7 +543,7 @@ export const MqttPublisher = function (config) {
     discoveryInProgress = true
     discoveryStartTime = Date.now()
     logger.debug(`Starting discovery process at ${new Date(discoveryStartTime).toISOString()}`)
-    
+
     const safetyTimeout = setTimeout(() => {
       if (discoveryInProgress) {
         logger.warn('Discovery safety timeout reached, resetting discovery flag')
@@ -546,10 +551,10 @@ export const MqttPublisher = function (config) {
         lastDiscoveryCompletedAt = Date.now()
       }
     }, 30000)
-    
+
     let resetMessages = []
     let discoveryMessages = []
-    
+
     // ✅ FIX: Genera tutti i messaggi prima di pubblicare
     try {
       if (reset) {
@@ -606,7 +611,7 @@ export const MqttPublisher = function (config) {
     logger.info(`Setting up Home Assistant discovery (delay ${publishDelay}ms)...`)
     setTimeout(function () {
       logger.info(`Publishing HA discovery entities for ${discoveryMessages.length} topics`)
-      
+
       for (let index = 0; index < discoveryMessages.length; index++) {
         const m = discoveryMessages[index]
         if (m && m.topic) {
@@ -616,11 +621,11 @@ export const MqttPublisher = function (config) {
           logger.warn(`Invalid discovery message at index ${index}:`, m)
         }
       }
-      
+
       clearTimeout(safetyTimeout)
       discoveryInProgress = false
       lastDiscoveryCompletedAt = Date.now()
-      logger.info(`Discovery process completed successfully!`)
+      logger.info('Discovery process completed successfully!')
     }, publishDelay)
   }
 

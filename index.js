@@ -427,13 +427,14 @@ export const ialarmMqtt = (config) => {
   }
 
   function getZoneCache (id) {
-    if (zonesCache &&
-            zonesCache.zones &&
-            zonesCache.zones[id]) {
+    // zones is a filtered array, so the panel zone number and the array index
+    // only match by accident: lookup has to go through find, or a sparse config
+    // (or a filtered zone) loses its name on every push event
+    if (zonesCache && zonesCache.zones) {
       return zonesCache.zones.find(z => z.id === id)
     }
     return undefined
-  };
+  }
 
   /**
    * removes empty or disabled zones
@@ -589,6 +590,14 @@ export const ialarmMqtt = (config) => {
    * entity history on every restart. See config.hadiscovery.resetOnStart.
    */
   function discovery (enabled, reset) {
+    // the MQTT command can arrive before the first GetZone answer (the
+    // "Discovery Reset" switch exists in HA from the moment the broker is up):
+    // Object.values on the still-missing cache would take the process down
+    if (!zonesCache.zones) {
+      logger.warn('Discovery requested before the zone list was loaded, skipping')
+      return
+    }
+
     // clean errors
     publisher.publishConnectionStatus(!MeianConnection.status.isDisconnected(), 'OK')
 

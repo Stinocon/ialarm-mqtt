@@ -72,3 +72,6 @@ temp/
 
 # next.js build output
 .next
+
+# Claude Code session checkpoints
+.claude/

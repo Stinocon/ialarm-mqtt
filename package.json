@@ -1,6 +1,6 @@
 {
     "name": "ialarm-mqtt",
-    "version": "0.15.23",
+    "version": "0.15.24",
     "description": "Enhanced iAlarm to MQTT bridge with clean entity naming",
     "type": "module",
     "repository": {
@@ -16,7 +16,8 @@
     "scripts": {
         "start": "node index.js",
         "generate-yaml": "node ./bin/generate-yaml.js",
-        "test": "node test/run.js"
+        "test": "node test/run.js",
+        "lint": "eslint ."
     },
     "bin": {
         "ialarm-mqtt": "./bin/ialarm-mqtt.js"

@@ -83,6 +83,11 @@ export default async function () {
   fake.__test.pushEvent({ zone: 6, content: 'Test evento' })
   await wait(800)
   t.check('a push event with a zone is published', broker.topics('/alarm/event').length > 0, broker.topics('/alarm/event'))
+  // the cache is a filtered array: looking the zone up by index loses the name
+  // whenever zone ids and positions do not line up
+  const eventPayload = broker.payloadOf(config.topics.alarm.event)
+  t.check('the event carries the zone name from the cache',
+    eventPayload && JSON.parse(eventPayload).name === 'Bagno', eventPayload)
   broker.clear()
   fake.__test.pushEvent(undefined)
   await wait(800)

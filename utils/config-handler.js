@@ -315,17 +315,19 @@ export const configHandler = {
     config.server = hassos.server
     config.mqtt = hassos.mqtt
 
-    // merge hadiscovery values
-    config.hadiscovery.code = hassos.code || hassos.hadiscovery.code || ''
-    config.hadiscovery.zoneName = hassos.zoneName || hassos.hadiscovery.zoneName || 'Zone'
-    config.hadiscovery.events = hassos.events || hassos.hadiscovery.events
-    config.hadiscovery.bypass = hassos.bypass || hassos.hadiscovery.bypass
+    // merge hadiscovery values. The hadiscovery node itself is optional in the
+    // options file: dereferencing it unguarded crashed the add-on at start-up
+    const hadiscovery = hassos.hadiscovery || {}
+    config.hadiscovery.code = hassos.code || hadiscovery.code || ''
+    config.hadiscovery.zoneName = hassos.zoneName || hadiscovery.zoneName || 'Zone'
+    config.hadiscovery.events = hassos.events || hadiscovery.events
+    config.hadiscovery.bypass = hassos.bypass || hadiscovery.bypass
     config.hadiscovery.supportedFeatures =
-      hassos.supportedFeatures || (hassos.hadiscovery && hassos.hadiscovery.supportedFeatures) || ['arm_home', 'arm_away']
+      hassos.supportedFeatures || hadiscovery.supportedFeatures || ['arm_home', 'arm_away']
     // booleans need an explicit check: `||` would turn a deliberate false into the default
     const resetOnStart = hassos.resetOnStart !== undefined
       ? hassos.resetOnStart
-      : (hassos.hadiscovery || {}).resetOnStart
+      : hadiscovery.resetOnStart
     config.hadiscovery.resetOnStart = resetOnStart !== undefined ? resetOnStart : false
 
     // merge zones
@@ -416,9 +418,10 @@ export const configHandler = {
     }
     // fallback to generic hadiscovery
     if (config.hadiscovery.zones) {
+      const zoneDefaults = config.hadiscovery.zones.default || {}
       const defaultConfig = {
-        icon: config.hadiscovery.zones.default.icon,
-        device_class: config.hadiscovery.zones.default.device_class
+        icon: zoneDefaults.icon,
+        device_class: zoneDefaults.device_class
       }
       // type config
       if (typeId) {
