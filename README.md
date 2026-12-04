@@ -23,7 +23,7 @@ This fork provides **critical fixes and improvements** over the original:
 | **Panel unreachable at start** | ❌ Bridge hangs until restarted | ✅ **Retries forever with backoff** (5s → 60s) |
 | **Polling during a command** | ❌ Never actually suspended (competed for the single TCP link) | ✅ **Suspended and resumed**, with a 30s watchdog |
 | **Change detection** | ❌ Nested values never compared (stale entities until the cache expired) | ✅ **Fixed** — see `npm test` |
-| **Tests** | ❌ None | ✅ **69 checks** against a real broker, no panel needed |
+| **Tests** | ❌ None | ✅ **74 checks** against a real broker, no panel needed |
 | **Connection** | Single connection only | ⚠️ **Single connection only** (hardware limitation) |
 
 > ⚠️ **Disclaimer — "vibecoded" fork.** All enhancements and fixes in this fork (vs the
@@ -54,6 +54,7 @@ branding:
 - disarm
 - zone info (ok/problem, open, alarm, bypass, fault, low battery, signal loss)
   - Note: to obtain "open" in real time enable DoorDetect ("Ispezione sensori porta") in the panel options (`http://192.168.1.x/Option.htm`).
+  - PIR zones (zone type resolving to `motion`, or name/type containing "PIR") get `device_class: motion` on their alarm binary sensor, so HA shows them as motion sensors
 - Home Assistant [MQTT Discovery](https://www.home-assistant.io/docs/mqtt/discovery/)
 - configurable arm modes via `hadiscovery.supportedFeatures` (default `["arm_home", "arm_away"]`) — hides the unused Night/Vacation/Custom-bypass buttons in HA
 - zone ID indicators (enable the `zoneId` feature):

@@ -55,6 +55,26 @@ export default async function () {
   const uniqueIds = on.filter(m => m.payload && m.payload.unique_id).map(m => m.payload.unique_id)
   t.check('no duplicate unique_id', new Set(uniqueIds).size === uniqueIds.length)
 
+  t.section('zone alarm sensor device class')
+  const alarmPerimeter = on.find(m => m.topic === 'homeassistant/binary_sensor/ialarm_zone_1/alarm/config')
+  const alarmMotion = on.find(m => m.topic === 'homeassistant/binary_sensor/ialarm_zone_6/alarm/config')
+  t.check('perimeter zone alarm stays safety', alarmPerimeter && alarmPerimeter.payload.device_class === 'safety',
+    alarmPerimeter && alarmPerimeter.payload.device_class)
+  t.check('interna zone (typeId 3) alarm becomes motion', alarmMotion && alarmMotion.payload.device_class === 'motion',
+    alarmMotion && alarmMotion.payload.device_class)
+  const pirZones = [{ id: 9, name: 'PIR Corridoio', typeId: 2, type: 'Perimetrale' }]
+  const pirMessages = new IAlarmHaDiscovery(config, pirZones, false, deviceInfo).createMessages()
+  const pirAlarm = pirMessages.find(m => m.topic === 'homeassistant/binary_sensor/ialarm_zone_9/alarm/config')
+  t.check('PIR-named zone alarm becomes motion even as perimetrale', pirAlarm && pirAlarm.payload.device_class === 'motion',
+    pirAlarm && pirAlarm.payload.device_class)
+  t.check('motion override keeps the unique_id stable', pirAlarm && pirAlarm.payload.unique_id === 'ialarm_pircorridoio_alarm_9_v12',
+    pirAlarm && pirAlarm.payload.unique_id)
+  const aspirZones = [{ id: 10, name: 'Aspiratore Centrale', typeId: 2, type: 'Perimetrale' }]
+  const aspirMessages = new IAlarmHaDiscovery(config, aspirZones, false, deviceInfo).createMessages()
+  const aspirAlarm = aspirMessages.find(m => m.topic === 'homeassistant/binary_sensor/ialarm_zone_10/alarm/config')
+  t.check('aspiratore does not become motion', aspirAlarm && aspirAlarm.payload.device_class === 'safety',
+    aspirAlarm && aspirAlarm.payload.device_class)
+
   t.section('reset and feature flag')
   const reset = messages(config, true)
   diagTopics.forEach(topic => {

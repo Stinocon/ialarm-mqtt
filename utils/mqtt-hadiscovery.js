@@ -359,12 +359,20 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     
     logger.debug(`configSensorAlarm: Zone ${zone.id}, entity name: "${entityName}", display: "${displayName}"`)
     
-    const message = configBinarySensors(zone, i, 'Alarm', 'safety', 'alarm', 
+    const message = configBinarySensors(zone, i, 'Alarm', 'safety', 'alarm',
       config.hadiscovery.topics.sensorAlarmConfig, false, entityName)
-    
+
     if (!reset) {
       message.payload.name = displayName
       message.payload.unique_id = generateCleanUniqueId(zone.name, 'alarm', zone.id)
+      // a PIR zone reads better as a motion sensor in HA (icon and semantics):
+      // via its zone type (Interna -> motion) or a name/type token equal to "pir"
+      // (tokenized, not substring: "aspiratore"/"spirale" must not match)
+      const zoneConfig = configHandler.getZoneOverride(config, zone.id, zone.typeId)
+      const hasPirToken = (s) => (s || '').toLowerCase().split(/[^a-z]+/).includes('pir')
+      if ((zoneConfig && zoneConfig.device_class === 'motion') || hasPirToken(zone.name) || hasPirToken(zone.type)) {
+        message.payload.device_class = 'motion'
+      }
     }
     return message
   }
