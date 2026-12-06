@@ -142,10 +142,28 @@ npm test 2>&1 | grep -E "^(===|  ok|  FAIL|  [0-9]+ ok)|^all suites"
 | `discovery-reset` | that a normal start never deletes entities, and that an explicit reset still does |
 | `reconnect` | that an unreachable panel is retried with a growing backoff instead of hanging |
 | `polling` | that a command suspends the status polling, its answer resumes it, and the watchdog covers an answer that never comes |
+| `panel-probe` | the event-log digest math: window filtering, per-zone stats, supervision-loss detection, the adaptive pull that stops at the window boundary instead of draining the whole log |
 
 `test/helpers/fake-ialarm.js` stands in for the panel library, so `index.js` can be exercised
 end to end without hardware; it is installed through a module hook, which is why the polling
 suite runs in its own process.
+
+## Panel probe utility
+
+`bin/panel-probe.js` is a read-only maintenance harness for the panel commands the bridge
+never issues at runtime — `GetLog`, `GetEvents`, `GetSensor`, `GetZoneType` — plus an identity
+check. It picks the connection details up from `/data/options.json` when run inside the add-on
+container, or from `--host/--username/--password` otherwise, never logs credentials and writes
+a JSON report:
+
+```bash
+node bin/panel-probe.js                      # identity + event log digest (7-day window)
+node bin/panel-probe.js --all --out report.json
+```
+
+What the panel actually answers, and what it does not, is documented in
+[docs/panel-protocol-notes.md](docs/panel-protocol-notes.md) — read it before assuming the log
+holds per-zone events, because on the current firmware it does not.
 
 ## 🔗 Repository Links
 

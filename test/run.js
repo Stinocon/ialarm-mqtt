@@ -4,6 +4,7 @@ import messageCompare from './message-compare.test.js'
 import discovery from './discovery.test.js'
 import discoveryReset from './discovery-reset.test.js'
 import reconnect from './reconnect.test.js'
+import panelProbe from './panel-probe.test.js'
 
 /**
  * Suites that drive the real bridge over a throwaway MQTT broker. They take
@@ -14,7 +15,8 @@ const inProcess = [
   ['message comparison', messageCompare],
   ['discovery payloads', discovery],
   ['discovery reset', discoveryReset],
-  ['reconnection', reconnect]
+  ['reconnection', reconnect],
+  ['panel probe', panelProbe]
 ]
 
 /** the polling suite swaps out the "ialarm" module, so it needs its own process */

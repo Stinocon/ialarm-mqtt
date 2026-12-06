@@ -75,3 +75,6 @@ temp/
 
 # Claude Code session checkpoints
 .claude/
+
+# probe tool output
+panel-probe-report.json
