@@ -97,6 +97,17 @@ export default async function () {
     m.topic.endsWith('/alarm/configStatus') && m.payload.includes('Cannot read'))
   t.check('an empty push event is skipped without error', pushErrors.length === 0, pushErrors.map(e => e.payload))
 
+  broker.clear()
+  // system events carry zone 0 (e.g. Tamper, cid Dismantled): they are real
+  // events and must be published, with no bogus "(zone 0)" in the description
+  fake.__test.pushEvent({ zone: 0, cid: 'Dismantled', content: 'Tamper', zoneName: '' })
+  await wait(800)
+  const tamperPayload = broker.payloadOf(config.topics.alarm.event)
+  t.check('a push event with zone 0 is published', broker.topics('/alarm/event').length > 0, broker.topics('/alarm/event'))
+  const tamper = tamperPayload && JSON.parse(tamperPayload)
+  t.check('the zone 0 event keeps its cid and a clean description',
+    tamper && tamper.cid === 'Dismantled' && tamper.description === 'Tamper', tamperPayload)
+
   t.section('config switch acks')
   // the ack used to carry only the switch keys: the connection binary sensor
   // reads connectionStatus off the same topic and its templates errored out

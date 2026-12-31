@@ -339,18 +339,28 @@ export const ialarmMqtt = (config) => {
 
     try {
       const data = pushResponse.data
-      if (data && data.zone) {
-        const zoneCache = getZoneCache(data.zone)
-        if (zoneCache) {
-          data.name = zoneCache.name || data.zoneName
-          data.type = zoneCache.type
+      // Zone 0 means "no zone": the panel sends it for system events (e.g. a
+      // Tamper, cid Dismantled, content Tamper). Only a push with neither a
+      // zone nor a cid is empty. A zone-0 event must still be published, and
+      // the description must not carry a meaningless "(zone 0)".
+      const hasZone = !!data && Number(data.zone) > 0
+      if (data && (hasZone || data.cid)) {
+        if (hasZone) {
+          const zoneCache = getZoneCache(data.zone)
+          if (zoneCache) {
+            data.name = zoneCache.name || data.zoneName
+            data.type = zoneCache.type
+          }
         }
 
-        let description = data.zone
-        if (data.name) {
-          description = description + ' ' + data.name
+        let description = data.content
+        if (hasZone) {
+          let where = String(data.zone)
+          if (data.name) {
+            where = where + ' ' + data.name
+          }
+          description = data.content + ' (zone ' + where + ')'
         }
-        description = data.content + ' (zone ' + description + ')'
 
         // publish only if changed or empty
         publisher.publishEvent({
