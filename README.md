@@ -21,10 +21,10 @@ This fork provides **critical fixes and improvements** over the original:
 | **Bridge health** | ❌ Add-on log only | ✅ **Diagnostic entities** (link health, last poll, error counters — `diagnostics` feature) |
 | **Discovery on restart** | ❌ Deletes and recreates every entity | ✅ **Updated in place** — no history gap (`hadiscovery.resetOnStart`) |
 | **Panel unreachable at start** | ❌ Bridge hangs until restarted | ✅ **Retries forever with backoff** (5s → 60s) |
-| **Polling during a command** | ❌ Never actually suspended (competed for the single TCP link) | ✅ **Suspended and resumed**, with a 30s watchdog |
+| **Polling during a command** | ❌ Never actually suspended (competed with the command for the panel link) | ✅ **Suspended and resumed**, with a 30s watchdog |
 | **Change detection** | ❌ Nested values never compared (stale entities until the cache expired) | ✅ **Fixed** — see `npm test` |
-| **Tests** | ❌ None | ✅ **79 checks** against a real broker, no panel needed |
-| **Connection** | Single connection only | ⚠️ **Single connection only** (hardware limitation) |
+| **Tests** | ❌ None | ✅ **112 checks** against a real broker, no panel needed |
+| **Connection** | Single connection only | ⚠️ **One socket for all messages** (conservative design; the panel was observed accepting multiple sessions — see [protocol notes](docs/panel-protocol-notes.md)) |
 
 > ⚠️ **Disclaimer — "vibecoded" fork.** All enhancements and fixes in this fork (vs the
 > original [maxill1/ialarm-mqtt](https://github.com/maxill1/ialarm-mqtt)) were *vibecoded*:
@@ -34,9 +34,7 @@ This fork provides **critical fixes and improvements** over the original:
 
 ## 🔧 Coexistence Configuration
 
-**IMPORTANT:** The iAlarm central unit allows only **one connection at a time**. You cannot run both the original and this enhanced version simultaneously.
-
-**However,** this enhanced version provides better configuration options and can replace the original addon:
+**Note on concurrent connections:** a read-only probe of the panel (see [docs/panel-protocol-notes.md](docs/panel-protocol-notes.md)) observed it accepting **multiple simultaneous client sessions** without disturbing an existing one, so running two bridges side by side may work on this firmware. That is an observation on one end-of-life firmware, not a guarantee: the bridge itself is designed around a single socket, and running the original and this enhanced version simultaneously remains untested. This enhanced version provides better configuration options and can replace the original add-on:
 
 ```yaml
 branding:
@@ -61,7 +59,7 @@ branding:
   - a diagnostic **Zone ID** sensor on each zone device (the panel zone number, e.g. `6`)
   - a global **zone directory** sensor on the alarm device whose attributes hold the full `id → name` map (published retained to `{prefix}/zones/directory`), handy for automations such as "which open zone is blocking arming?"
   - both ship with clean default entity IDs (`sensor.<zone>_ialarm_id_zona`, `sensor.ialarm_zone_directory`) via `default_entity_id`. HA only applies this on first creation, so delete any previously-created zone ID entities once to have them recreated with the clean IDs.
-- arm/disarm and bypass suspend the status polling while their command is in flight, so it no longer competes with them for the single TCP connection the panel allows. A watchdog restarts the polling if a command never gets an answer. Availability and diagnostics run on their own timers and are never suspended.
+- arm/disarm and bypass suspend the status polling while their command is in flight, so a poll never competes with a command on the panel link (a conservative design — the panel was observed accepting multiple sessions, see the protocol notes). A watchdog restarts the polling if a command never gets an answer. Availability and diagnostics run on their own timers and are never suspended.
 - reconnection to the panel with exponential backoff (5s doubling up to 60s), retried for as long as the panel is unreachable. Previously the retry was gated behind an error counter that a panel unreachable at start-up could never reach, and the bridge sat idle until someone restarted it.
 - bridge diagnostics (enable the `diagnostics` feature) — four diagnostic sensors on the alarm device, all fed by a single retained payload on `{prefix}/alarm/diagnostics`:
   - **Diagnostics** (`sensor.ialarm_diagnostics`) — `ok` / `degraded` / `starting` / `offline`, with the whole payload as attributes (panel status, uptime, counters, `lastError`, `zonesLoaded`, `reconnectAttempts`, `nextReconnectAt`, `lastDiscoveryAt`, …)
@@ -69,6 +67,10 @@ branding:
   - **Connection errors** and **Panel disconnections** — counters since the bridge started
   - published on their own timer (`server.polling_diagnostics`, default 60s) plus immediately on connect/disconnect/error/discovery, so the HA recorder is not flooded at the status-polling rate
   - deliberately **without an availability topic**: availability goes offline exactly when the panel link drops, which is when these values are worth reading. Use the `lastUpdated` attribute to judge freshness.
+- optional MQTT over TLS: `mqtt.tls: true` connects with `mqtts://` (`mqtt.rejectUnauthorized` defaults to true; set it to false only for a broker whose self-signed certificate you cannot install, optionally via `mqtt.ca: /path/to/ca.crt`). The default remains plaintext `mqtt://` for backward compatibility — broker credentials are sent in the clear unless you enable TLS. The panel link itself is plaintext TCP, a hardware/protocol limitation.
+- `diagnostics.exposeNetworkInfo: true` (default **false**) additionally publishes the panel/broker `host:port` pairs and error stack traces to the MQTT topics. Off by default, so internal network details stay off the broker.
+- graceful shutdown on SIGINT/SIGTERM (container stop): publishes the offline availability, closes the panel socket and the MQTT connection, exits 0. An unexpected MQTT broker loss still exits the process with code 1 and relies on the container restart policy; the broker-side Last Will publishes the retained offline availability in the meantime.
+- command validation: zone and area numbers arriving on MQTT command topics are validated numerically (zones 1–128, areas 1–`server.areas`). Zone 0, area 0 and out-of-range commands are rejected instead of reaching the panel as index -1.
 
 > Most users run this through the Home Assistant add-on
 > ([Stinocon/addons](https://github.com/Stinocon/addons)) — see its README for the full,
@@ -118,6 +120,10 @@ Home Assistant 2024.2+ forbids entity names equal to, or starting with, the devi
 
 If HA had previously nulled names due to violations, new compliant names will be applied on next discovery.
 
+## Upgrade note — zone entity unique_ids
+
+The hardcoded Italian room-name mapping inside the discovery naming logic was removed (it encoded one specific home's room layout in a public repository). A zone whose **entire** cleaned name matched that mapping (e.g. a zone named exactly `Bagno`) now keeps its own name in the `unique_id` instead of the mapped one. Home Assistant treats those zones' entities as **new** on the first discovery after the upgrade: delete the orphaned old entities and re-apply any manual renames. All other zones keep their existing `unique_id` and are unaffected.
+
 ## Tests
 
 ```bash
@@ -141,7 +147,7 @@ npm test 2>&1 | grep -E "^(===|  ok|  FAIL|  [0-9]+ ok)|^all suites"
 | `discovery` | the discovery payloads, and above all that `unique_id` and `default_entity_id` do not move: Home Assistant keys your manual renames to them |
 | `discovery-reset` | that a normal start never deletes entities, and that an explicit reset still does |
 | `reconnect` | that an unreachable panel is retried with a growing backoff instead of hanging |
-| `polling` | that a command suspends the status polling, its answer resumes it, and the watchdog covers an answer that never comes |
+| `polling` | that a command suspends the status polling, its answer resumes it, the watchdog covers an answer that never comes, and invalid zone/area command numbers (0, out of range) are rejected before reaching the panel |
 | `panel-probe` | the event-log digest math: window filtering, per-zone stats, supervision-loss detection, the adaptive pull that stops at the window boundary instead of draining the whole log |
 
 `test/helpers/fake-ialarm.js` stands in for the panel library, so `index.js` can be exercised

@@ -3,7 +3,7 @@ description: Report issues related to ialarm-mqtt
 title: "[bug]: "
 labels: ["bug"]
 assignees:
-  - maxill1
+  - Stinocon
 body:
   - type: markdown
     attributes:
@@ -15,8 +15,7 @@ body:
       label: Version
       description: What version of our software are you running?
       options:
-        - 0.10.1 (Default)
-        - 0.11.1 (Edge/Development)
+        - 0.15.27 (Current)
     validations:
       required: true        
   - type: textarea

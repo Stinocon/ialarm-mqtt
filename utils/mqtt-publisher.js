@@ -2,17 +2,18 @@ import { MeianConnection, MeianLogger } from 'ialarm'
 import IAlarmHaDiscovery from './mqtt-hadiscovery.js'
 import { configHandler } from './config-handler.js'
 import mqtt from 'mqtt'
+import fs from 'fs'
 import { MessageCompare } from './message-compare.js'
 
 export const MqttPublisher = function (config) {
   const logger = MeianLogger(config.verbose ? 'debug' : 'info')
 
   let client
+  let intentionalClose = false
 
   // Discovery guard to prevent duplicate HA discovery publications across restarts or quick re-triggers
   let discoveryInProgress = false
   let lastDiscoveryCompletedAt = 0
-  let discoveryStartTime = 0
   const DISCOVERY_COOLDOWN_MS = 15000
 
   const _cache = {
@@ -186,8 +187,14 @@ export const MqttPublisher = function (config) {
       self.publishConnectionStatus(!MeianConnection.status.isDisconnected(), 'OK')
     }
     const clientId = config.mqtt.clientId || 'ialarm-mqtt-' + Math.random().toString(36).substring(2, 15) + Math.random().toString(36).substring(2, 15)
-    logger.info(`MQTT connecting to broker ${config.mqtt.host}:${config.mqtt.port} with cliendId ${clientId}`)
-    client = mqtt.connect('mqtt://' + config.mqtt.host + ':' + config.mqtt.port, {
+    // TLS is opt-in (config.mqtt.tls): the historical default is plaintext
+    // mqtt://, which sends the broker credentials in the clear.
+    // rejectUnauthorized defaults to true; disable it only for a broker whose
+    // self-signed certificate you cannot install as a CA (config.mqtt.ca).
+    const protocol = config.mqtt.tls ? 'mqtts' : 'mqtt'
+    const brokerUrl = `${protocol}://${config.mqtt.host}:${config.mqtt.port}`
+    logger.info(`MQTT connecting to broker ${brokerUrl} with clientId ${clientId}`)
+    const connectOptions = {
       username: config.mqtt.username,
       password: config.mqtt.password,
       clientId,
@@ -195,10 +202,17 @@ export const MqttPublisher = function (config) {
       // a non-retained "offline" leaves a retained "online" stuck on the broker
       // when the bridge dies uncleanly, and the panel looks up forever
       will: { topic: config.topics.availability, payload: config.payloads.alarmNotvailable, retain: config.mqtt.retain || false }
-    })
+    }
+    if (config.mqtt.tls) {
+      connectOptions.rejectUnauthorized = config.mqtt.rejectUnauthorized !== false
+      if (config.mqtt.ca) {
+        connectOptions.ca = fs.readFileSync(config.mqtt.ca)
+      }
+    }
+    client = mqtt.connect(brokerUrl, connectOptions)
 
     client.on('connect', function () {
-      logger.info(`MQTT connected to broker ${config.mqtt.host}:${config.mqtt.port} with cliendId ${clientId}`)
+      logger.info(`MQTT connected to broker ${brokerUrl} with clientId ${clientId}`)
       const topicsToSubscribe = [
         config.topics.alarm.discovery,
         config.topics.alarm.resetCache
@@ -313,13 +327,34 @@ export const MqttPublisher = function (config) {
       }
     })
 
+    // 'error' also fires for non-fatal problems (a malformed packet, a failed
+    // publish): it must not tear down the bridge. The connection state is
+    // carried by 'close', which is where the disconnect callback belongs.
     client.on('error', function (err) {
-      logger.error(`Error connecting to MQTT broker: ${err && err.message}`)
+      logger.error(`MQTT broker error: ${err && err.message}`)
+    })
+
+    client.on('close', function () {
+      if (intentionalClose) {
+        return
+      }
+      logger.warn('MQTT connection to the broker lost')
       if (onDisconnected) {
         onDisconnected()
       }
-      client.end()
     })
+  }
+
+  /**
+   * Close the MQTT connection on purpose (graceful shutdown). The 'close'
+   * handler ignores intentional closes, so this never triggers onDisconnected.
+   */
+  this.disconnect = function () {
+    if (client) {
+      intentionalClose = true
+      client.end()
+      client = undefined
+    }
   }
 
   function getSensorTopic (zoneId) {
@@ -447,14 +482,18 @@ export const MqttPublisher = function (config) {
     }
   }
 
-  this.publishStateIAlarm = function (status) {
+  this.publishStateIAlarm = function (status, partial) {
     const topic = config.topics.alarm.state
     if (status) {
-      // merging old statuses (status_1, status_2, etc) and new status (status_1, status_3, etc)
-      const oldStatus = (_cache.data[topic] || { payload: { } }).payload
-      status = {
-        ...oldStatus,
-        ...status
+      if (partial) {
+        // partial update (a single SetArea answer): keep the other areas'
+        // cached statuses. Full polls pass no flag, so a removed area does not
+        // linger in the retained payload forever.
+        const oldStatus = (_cache.data[topic] || { payload: { } }).payload
+        status = {
+          ...oldStatus,
+          ...status
+        }
       }
       for (const statusNumber in status) {
         // decode status
@@ -481,6 +520,9 @@ export const MqttPublisher = function (config) {
       logger.debug(`Publishing connection status: ${errorMessage}`, stack)
     }
 
+    // stack traces and internal addresses go to the broker only when the user
+    // explicitly opted in (config.diagnostics.exposeNetworkInfo, default off)
+    const exposeNetworkInfo = !!(config.diagnostics && config.diagnostics.exposeNetworkInfo)
     _publish(config.topics.alarm.configStatus, {
       cacheClear: 'OFF',
       discoveryClear: 'OFF',
@@ -489,7 +531,7 @@ export const MqttPublisher = function (config) {
         // online if connected, auth, busy or ready
         connected,
         message: errorMessage || 'OK',
-        stack: stack || '',
+        stack: (exposeNetworkInfo && stack) || '',
         date: new Date()
       }
     })
@@ -536,15 +578,14 @@ export const MqttPublisher = function (config) {
       return
     }
 
-    // ✅ FIX: Validazione input
+    // FIX: input validation
     if (!zones || zones.length === 0) {
       logger.error('Discovery called with empty zones array, skipping...')
       return
     }
 
     discoveryInProgress = true
-    discoveryStartTime = Date.now()
-    logger.debug(`Starting discovery process at ${new Date(discoveryStartTime).toISOString()}`)
+    logger.debug(`Starting discovery process at ${new Date().toISOString()}`)
 
     const safetyTimeout = setTimeout(() => {
       if (discoveryInProgress) {
@@ -557,7 +598,7 @@ export const MqttPublisher = function (config) {
     let resetMessages = []
     let discoveryMessages = []
 
-    // ✅ FIX: Genera tutti i messaggi prima di pubblicare
+    // FIX: generate all the messages before publishing
     try {
       if (reset) {
         logger.debug('Creating reset messages...')
@@ -584,14 +625,14 @@ export const MqttPublisher = function (config) {
       return
     }
 
-    // Fase 1: Pubblica reset messages
+    // Phase 1: publish the reset messages
     if (resetMessages.length > 0) {
       logger.info(`Publishing HA discovery reset for ${resetMessages.length} topics`)
     }
     for (let index = 0; index < resetMessages.length; index++) {
       const m = resetMessages[index]
       if (m && m.topic) {
-        logger.debug && logger.debug(`Discovery RESET topic: ${m.topic}`)
+        logger.debug(`Discovery RESET topic: ${m.topic}`)
         _publishAndLog(m.topic, m.payload, { retain: true })
       } else {
         logger.warn(`Invalid reset message at index ${index}:`, m)
@@ -606,9 +647,9 @@ export const MqttPublisher = function (config) {
       return
     }
 
-    // Fase 2: Pubblica discovery messages dopo delay.
-    // Il delay serve solo a dare tempo ad HA di processare il cleanup: senza
-    // reset non c'è niente da attendere.
+    // Phase 2: publish the discovery messages after a delay.
+    // The delay only gives HA time to process the cleanup: without a reset
+    // there is nothing to wait for.
     const publishDelay = resetMessages.length > 0 ? 5000 : 0
     logger.info(`Setting up Home Assistant discovery (delay ${publishDelay}ms)...`)
     setTimeout(function () {
@@ -617,7 +658,7 @@ export const MqttPublisher = function (config) {
       for (let index = 0; index < discoveryMessages.length; index++) {
         const m = discoveryMessages[index]
         if (m && m.topic) {
-          logger.debug && logger.debug(`Discovery topic: ${m.topic}`)
+          logger.debug(`Discovery topic: ${m.topic}`)
           _publishAndLog(m.topic, m.payload, { retain: true })
         } else {
           logger.warn(`Invalid discovery message at index ${index}:`, m)
@@ -636,6 +677,5 @@ export const MqttPublisher = function (config) {
     logger.info('Manually resetting discovery flag')
     discoveryInProgress = false
     lastDiscoveryCompletedAt = 0
-    discoveryStartTime = 0
   }
 }

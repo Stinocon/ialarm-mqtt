@@ -1,7 +1,7 @@
 blank_issues_enabled: false
 contact_links:
   - name: ialarm-mqtt addon issues
-    url: https://github.com/maxill1/addons/issues
+    url: https://github.com/Stinocon/addons/issues
     about: Issues related to the ialarm-mqtt addon for HA (make sure it's related to the addon and not to the ialarm-mqtt itself).    
   - name: node-ialarm issues
     url: https://github.com/maxill1/node-ialarm/issues
@@ -10,7 +10,7 @@ contact_links:
     url: https://github.com/maxill1/node-red-contrib-ialarm/issues
     about: Issues related to node-red ialarm plugin
   - name: Questions/discussion
-    url: https://github.com/maxill1/ialarm-mqtt/discussions/new
+    url: https://github.com/Stinocon/ialarm-mqtt/issues
     about: Ask questions, discuss about devices or show things you made
   - name: FAQ
     url: https://github.com/maxill1/ialarm-mqtt/wiki/Troubleshooting

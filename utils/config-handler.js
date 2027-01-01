@@ -44,7 +44,7 @@ function initDefaults (config, configFile) {
         logger.warn(`Config value "${JSON.stringify(paths)}" missing on ${configFile} using default: "${defaultValue}"`)
         object[key] = defaultValue
       } else {
-        throw new Error(`subscribe error: ${configFile} is missing ${paths[index]} on ${JSON.stringify(paths)}. See: ${JSON.stringify(config.topics)}`)
+        throw new Error(`Config error: ${configFile} is missing required value "${paths.slice(0, index + 1).join('.')}"`)
       }
     }
     _checkConfig(object[key], paths, index + 1, defaultValue)
@@ -74,6 +74,15 @@ function initDefaults (config, configFile) {
     _checkConfig(config, ['mqtt', 'clientId'], 0, '')
     _checkConfig(config, ['mqtt', 'cache'], 0, '5m')
     _checkConfig(config, ['mqtt', 'retain'], 0, true)
+    // TLS is opt-in: the historical default is plaintext mqtt://. ca is
+    // optional and read directly by the publisher (no default to fill in).
+    _checkConfig(config, ['mqtt', 'tls'], 0, false)
+    _checkConfig(config, ['mqtt', 'rejectUnauthorized'], 0, true)
+
+    // what the bridge may publish about itself to the broker: internal
+    // host:port pairs and error stack traces are off by default
+    _checkConfig(config, ['diagnostics'], 0, {})
+    _checkConfig(config, ['diagnostics', 'exposeNetworkInfo'], 0, false)
 
     // Branding/customization for coexistence with upstream addon
     _checkConfig(config, ['branding'], 0, {})
@@ -333,6 +342,11 @@ export const configHandler = {
     // merge zones
     config.zones = hassos.zones
 
+    // merge the diagnostics node: the add-on schema declares
+    // diagnostics.exposeNetworkInfo, and without this line the option would
+    // never reach the bridge (initDefaults would just fill the default)
+    config.diagnostics = hassos.diagnostics || {}
+
     // init missing config
     return initDefaults(config, optionsFile)
   },
@@ -361,18 +375,18 @@ export const configHandler = {
       if (!configPath.endsWith('/')) {
         configPath = configPath + '/'
       }
-      try {
-        loggerBasic.info('Searching external config.yaml in path', configPath)
-        // loading external file
-        configFile = configPath + 'config.yaml'
-        const file = fs.readFileSync(configFile, 'utf8')
-        config = YAML.parse(file)
-      } catch (error) {
+      // fall back to config.json only when config.yaml does not exist: a YAML
+      // syntax error must surface as itself, not as a misleading missing
+      // config.json from the fallback
+      const yamlPath = configPath + 'config.yaml'
+      if (fs.existsSync(yamlPath)) {
+        loggerBasic.info('Found external yaml configuration file', yamlPath)
+        configFile = yamlPath
+        config = YAML.parse(fs.readFileSync(configFile, 'utf8'))
+      } else {
         loggerBasic.info('Searching external config.json in path', configPath)
-        // loading external file
         configFile = configPath + 'config.json'
-        const file = fs.readFileSync(configFile, 'utf8')
-        config = JSON.parse(file)
+        config = JSON.parse(fs.readFileSync(configFile, 'utf8'))
       }
     }
     // init missing config

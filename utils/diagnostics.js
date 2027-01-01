@@ -16,6 +16,8 @@ export const Diagnostics = function (config) {
   // evaluated once: isFeatureEnabled logs a warning on every miss and the
   // payload is built on a timer
   const pollingEnabled = configHandler.isFeatureEnabled(config, ['armDisarm', 'sensors'])
+  // internal host:port pairs are published only on explicit opt-in
+  const exposeNetworkInfo = !!(config.diagnostics && config.diagnostics.exposeNetworkInfo)
 
   const state = {
     lastPollAt: undefined,
@@ -149,7 +151,7 @@ export const Diagnostics = function (config) {
       startedAt: _iso(startedAt),
       uptime: Math.round((now - startedAt) / 1000),
       panelStatus: _panelStatus(),
-      panelHost: `${config.server.host}:${config.server.port}`,
+      ...(exposeNetworkInfo ? { panelHost: `${config.server.host}:${config.server.port}` } : {}),
       connections: state.connections,
       disconnections: state.disconnections,
       reconnectAttempts: state.reconnectAttempts,
@@ -167,7 +169,7 @@ export const Diagnostics = function (config) {
       lastErrorAt: _iso(state.lastErrorAt),
       zonesLoaded: state.zonesLoaded,
       mqttConnected: state.mqttConnected,
-      mqttBroker: `${config.mqtt.host}:${config.mqtt.port}`,
+      ...(exposeNetworkInfo ? { mqttBroker: `${config.mqtt.host}:${config.mqtt.port}` } : {}),
       lastDiscoveryAt: _iso(state.lastDiscoveryAt),
       lastUpdated: _iso(now)
     }

@@ -1,16 +1,16 @@
 {
     "name": "ialarm-mqtt",
-    "version": "0.15.27",
+    "version": "0.15.28",
     "description": "Enhanced iAlarm to MQTT bridge with clean entity naming",
     "type": "module",
     "repository": {
         "type": "git",
-        "url": "git://github.com/maxill1/ialarm-mqtt.git"
+        "url": "https://github.com/Stinocon/ialarm-mqtt.git"
     },
     "dependencies": {
-        "ialarm": "^0.6.6",
-        "mqtt": "^4.3.7",
-        "yaml": "^1.10.2"
+        "ialarm": "^0.6.7",
+        "mqtt": "^4.3.8",
+        "yaml": "^1.10.3"
     },
     "main": "index.js",
     "scripts": {

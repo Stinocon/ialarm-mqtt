@@ -11,7 +11,6 @@ try {
           const item = cmdArgs[index]
           if (item === '-w' || item === '-d' || item === '-p' || item === '-t' || item === '-c' || item === '--hassos') {
             data[item] = cmdArgs[index + 1]
-            console.error('Found arg ' + item + ' with value ' + data[item])
           }
         }
       }

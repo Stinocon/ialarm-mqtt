@@ -1,5 +1,5 @@
 server:
-  host: 192.168.1.81
+  host: 192.0.2.10
   port: 18034
   username: admin
   password: password
@@ -58,7 +58,7 @@ server:
     - zoneId
     - diagnostics
 mqtt:
-  host: 192.168.1.82
+  host: 192.0.2.20
   port: "1883"
   username: admin
   password: password

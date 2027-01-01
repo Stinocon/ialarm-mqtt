@@ -2,9 +2,11 @@ import { Checks, wait } from './helpers/assert.js'
 import { startBroker } from './helpers/broker.js'
 
 /**
- * The status polling has to pause while a command is in flight — the panel
- * accepts one TCP connection at a time — and resume afterwards. It is the
- * command's answer that resumes it, so a lost command needs a watchdog.
+ * The status polling has to pause while a command is in flight (a conservative
+ * design: docs/panel-protocol-notes.md observed the panel accepting multiple
+ * simultaneous sessions, but the bridge keeps one socket for all messages) —
+ * and resume afterwards. It is the command's answer that resumes it, so a
+ * lost command needs a watchdog.
  *
  * Driven through a fake "ialarm" module so the real index.js runs without a
  * panel; the loader is installed by run.js before anything imports it.
@@ -77,6 +79,27 @@ export default async function () {
   broker.publish(bypassTopic100, 'not-a-command')
   await wait(800)
   t.check('an invalid bypass payload is ignored', !fake.__test.counters().commands.includes('SetByWay'), fake.__test.counters())
+
+  t.section('invalid zone and area numbers are rejected')
+  // "0" is a truthy string: it used to pass the !zoneNumber check and reach
+  // the panel as index -1. Validation is numeric now, 1-based.
+  const bypassTopic0 = config.topics.alarm.bypass.replace('${zoneId}', '0')
+  fake.__test.resetCounters()
+  broker.publish(bypassTopic0, 'ON')
+  await wait(800)
+  t.check('bypass on zone 0 is rejected', !fake.__test.counters().commands.includes('SetByWay'), fake.__test.counters())
+  const bypassTopic129 = config.topics.alarm.bypass.replace('${zoneId}', '129')
+  fake.__test.resetCounters()
+  broker.publish(bypassTopic129, 'ON')
+  await wait(800)
+  t.check('bypass on zone 129 (over the 128 max) is rejected', !fake.__test.counters().commands.includes('SetByWay'), fake.__test.counters())
+  const commandTopic0 = config.topics.alarm.command.replace('${areaId}', '0')
+  fake.__test.resetCounters()
+  broker.publish(commandTopic0, 'armed_away')
+  await wait(800)
+  t.check('an arm command for area 0 is rejected',
+    !fake.__test.counters().commands.some(c => c.includes('SetAlarmStatus') || c.includes('SetArea')),
+    fake.__test.counters())
 
   t.section('push events')
   broker.clear()

@@ -42,14 +42,15 @@ export const ialarmMqtt = (config) => {
   }
 
   // if we configured 17 zone, there is no need to call GetZone or GetByWay for all 40/128 default zones
-  const maxZone = Math.max(...config.server.zones)
+  const configuredZones = Array.isArray(config.server.zones) ? config.server.zones : []
+  const maxZone = configuredZones.length > 0 ? Math.max(...configuredZones) : configHandler.getMaxZones()
   const commandsLimits = {
     GetZone: maxZone,
     GetByWay: maxZone,
     GetLog: 10 // this is huge (512) and actually not used
   }
 
-  // single connection for all messages
+  // single socket for all messages
   const socket = new MeianSocket(
     config.server.host,
     config.server.port,
@@ -117,24 +118,24 @@ export const ialarmMqtt = (config) => {
   }
 
   function executeCommand (commands, args) {
-    try {
-      const delay = MeianConnection.status.isReady() ? 0 : 200
-      // idle or autenticating
-      const requestTime = new Date().getTime()
-      const commandInterval = setInterval(async () => {
-        const executionTime = new Date().getTime()
-        // async command
-        if (MeianConnection.status.isReady() || (executionTime - requestTime) > 10000) {
-          clearInterval(commandInterval)
+    // Poll until the panel is ready (or 10s elapsed, the historical
+    // force-send), then fire once. A recursive timeout instead of setInterval:
+    // the async interval callback's rejections were never caught by the
+    // surrounding try/catch, which only wrapped the setup.
+    const requestTime = Date.now()
+    const tryExecute = async () => {
+      if (MeianConnection.status.isReady() || (Date.now() - requestTime) > 10000) {
+        try {
           await socket.executeCommand(commands, args)
-        } else {
-          logger.info(`A request is in progress...we will wait for response before sending ${JSON.stringify(commands)} (${JSON.stringify(args)})`)
+        } catch (error) {
+          handleError(error)
         }
-      },
-      delay)
-    } catch (error) {
-      handleError(error)
+        return
+      }
+      logger.info(`A request is in progress...we will wait for response before sending ${JSON.stringify(commands)} (${JSON.stringify(args)})`)
+      setTimeout(tryExecute, 200)
     }
+    setTimeout(tryExecute, MeianConnection.status.isReady() ? 0 : 200)
   }
 
   /**
@@ -180,17 +181,6 @@ export const ialarmMqtt = (config) => {
         parseZones(payload.GetZone)
       }
 
-      /* try {
-        if (commandResponse.payloads?.rawData && commandResponse.payloads?.rawData?.SetArea) {
-          logger.info(`******** DEBUG ******* SetArea RAW: ${JSON.stringify(commandResponse.payloads?.rawData?.SetArea)}`)
-        }
-        if (payload.SetArea) {
-          logger.info(`******** DEBUG ******* SetArea formatted: ${JSON.stringify(payload.SetArea)}`)
-        }
-      } catch (error) {
-        logger.info(`******** DEBUG ******* SetArea payload: ${JSON.stringify(commandResponse)}`)
-      } */
-
       // status and sensors
       if ((payload.GetAlarmStatus || payload.GetArea) && payload.GetByWay) {
         parseStatusAndSensors(payload.GetAlarmStatus || payload.GetArea, payload.GetByWay, payload.GetZone || zonesCache.zones)
@@ -210,10 +200,11 @@ export const ialarmMqtt = (config) => {
         // TODO UNTESTED!!! SetArea
         if (payload.SetArea && payload.SetArea.status) {
           // { "area": 2, "status": "ARMED_HOME" }
+          // partial update: only this area changed, keep the others' cached status
           const areaStatus = {}
           const areaNum = (payload.SetArea.area || 1) + 1
           areaStatus[`status_${areaNum}`] = payload.SetArea.status
-          publisher.publishStateIAlarm(areaStatus)
+          publisher.publishStateIAlarm(areaStatus, true)
         }
 
         logger.debug(`Received response: ${JSON.stringify(commandResponse)}`)
@@ -533,6 +524,15 @@ export const ialarmMqtt = (config) => {
       return
     }
     try {
+      // numArea arrives as a string from the topic regex: "0" is a truthy
+      // string, so validate numerically or area 0 would reach the panel as
+      // index -1
+      const area = parseInt(numArea, 10)
+      const areas = config.server.areas || 1
+      if (!Number.isInteger(area) || area < 1 || area > areas) {
+        logger.error(`Received alarm command for invalid area: ${numArea}`)
+        return
+      }
       const alarmStatusName = MeianStatusDecoder.fromStatusToTcpValue(commandType)
       if (!commandType || !alarmStatusName) {
         logger.error(`Received invalid alarm command: ${commandType}`)
@@ -545,16 +545,10 @@ export const ialarmMqtt = (config) => {
         // force publish on next round
         publisher.resetCache()
         // command
-        const commandName = config.server.areas > 1 ? 'SetArea' : 'SetAlarmStatus'
+        const commandName = areas > 1 ? 'SetArea' : 'SetAlarmStatus'
         // area index is 0 based
-        const commandArgs = config.server.areas > 1 ? [[parseInt(numArea) - 1, alarmStatusName]] : [[alarmStatusName]]
+        const commandArgs = areas > 1 ? [[area - 1, alarmStatusName]] : [[alarmStatusName]]
         executeCommand(commandName, commandArgs)
-
-        if (config.debug) {
-          logger.info('DEBUG MODE: IGNORING SET COMMAND RECEIVED for alarm.' + commandType + '()')
-          logger.info('DEBUG MODE: FAKING SET COMMAND RECEIVED for alarm.' + commandType + '()')
-          publisher.publishStateIAlarm(commandType)
-        }
       }
     } catch (error) {
       handleError(error)
@@ -567,13 +561,13 @@ export const ialarmMqtt = (config) => {
     }
 
     try {
-      /* if (config.server.zones && !config.server.zones.includes(zoneNumber)) {
-        console.error('bypassZone: received not configured zone number: ' + zoneNumber)
-        return
-      } */
+      // zoneNumber arrives as a string from the topic regex: "0" is a truthy
+      // string, so the old !zoneNumber check let zone 0 through and sent
+      // index -1 to the panel. Validate numerically, 1-based.
+      const zone = parseInt(zoneNumber, 10)
       const maxZones = configHandler.getMaxZones()
-      if (!zoneNumber || zoneNumber > maxZones) {
-        console.error('bypassZone: received invalid zone number: ' + zoneNumber)
+      if (!Number.isInteger(zone) || zone < 1 || zone > maxZones) {
+        logger.error(`bypassZone: received invalid zone number: ${zoneNumber}`)
         return
       }
       bypass = bypass || false
@@ -581,13 +575,13 @@ export const ialarmMqtt = (config) => {
       // stop polling
       stopPolling()
 
-      logger.info('Received bypass ' + bypass + ' for zone number ' + zoneNumber)
+      logger.info('Received bypass ' + bypass + ' for zone number ' + zone)
 
       // force publish on next round
       publisher.resetCache()
 
       // zone 0-indexed
-      executeCommand('SetByWay', [[zoneNumber - 1, bypass]])
+      executeCommand('SetByWay', [[zone - 1, bypass]])
     } catch (error) {
       handleError(error)
     }
@@ -654,10 +648,14 @@ export const ialarmMqtt = (config) => {
   }
 
   /**
-   * Stop the status polling. Arm/disarm and bypass do this to free the single
-   * TCP connection the panel allows while their command is in flight; it used
+   * Stop the status polling. Arm/disarm and bypass do this to keep their
+   * command from competing with a poll on the panel link; it used
    * to be a no-op, because clearInterval was handed the array instead of the
    * timers inside it, and the array was never emptied.
+   *
+   * Note: the "one connection at a time" caution is conservative — the probe
+   * documented in docs/panel-protocol-notes.md observed the panel accepting
+   * multiple simultaneous sessions. The suspension is kept as a safe design.
    */
   function stopPolling () {
     if (pollings.length === 0) {
@@ -767,6 +765,11 @@ export const ialarmMqtt = (config) => {
       zonesCache = { zones: {}, caching: true }
     }
 
+    // graceful shutdown on container stop / Ctrl-C: publish offline, close the
+    // sockets, exit 0. once(): a second signal keeps the default kill semantics
+    process.once('SIGINT', () => stop(0))
+    process.once('SIGTERM', () => stop(0))
+
     // mqtt connection first
     startMqtt(
       // on connection start tcp polling
@@ -787,14 +790,27 @@ export const ialarmMqtt = (config) => {
     )
   }
 
-  function stop () {
+  function stop (exitCode) {
     logger.info('Stopping...')
     // reset timers
     stopAllTimers()
     cancelReconnect()
 
-    // exit ialarm-mqtt
-    process.exit(1)
+    // tell the broker we are gone on purpose (the LWT covers a crash)
+    try {
+      publisher.publishAvailable(false)
+      publisher.disconnect()
+    } catch (error) {
+      logger.warn(`Error during MQTT shutdown: ${error && error.message}`)
+    }
+    try {
+      socket.disconnect('shutdown')
+    } catch (error) {
+      logger.debug(`Panel socket already down: ${error && error.message}`)
+    }
+
+    // exit ialarm-mqtt: 0 for a requested shutdown, 1 for an unexpected loss
+    process.exit(exitCode === undefined ? 1 : exitCode)
   }
 
   start()

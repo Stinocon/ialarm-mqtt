@@ -1,20 +1,26 @@
 server:
-  host: 192.168.1.81
+  host: 192.0.2.10
   port: 18034
   username: admin
   password: password
   zones: 40
   polling_status: 5000
 mqtt:
-  host: 192.168.1.82
+  host: 192.0.2.20
   port: "1883"
   username: admin
   password: password
   #clientId: ialarm-mqtt #optional, will be auto generated
   cache: 5m
   retain: true
+  #tls: true              # optional: connect with mqtts:// (TLS). Default: false (plaintext)
+  #rejectUnauthorized: true # optional: false only for a broker with a self-signed certificate
+  #ca: /path/to/ca.crt    # optional: CA certificate file for a self-signed broker
 verbose: false
 name: ""
+#diagnostics:
+  #exposeNetworkInfo: true # optional: publish panel/broker host:port and error stack
+                           # traces to MQTT topics. Default: false (not published)
 hadiscovery:
   enabled: true
   zoneName: Zona

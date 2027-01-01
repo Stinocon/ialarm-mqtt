@@ -3,6 +3,9 @@ import { configHandler } from '../utils/config-handler.js'
 import { Diagnostics } from '../utils/diagnostics.js'
 import { Checks } from './helpers/assert.js'
 import { testZones as zones, testDeviceInfo as deviceInfo } from './helpers/config.js'
+import fs from 'fs'
+import os from 'os'
+import path from 'path'
 
 /**
  * The discovery payloads are where this fork has broken itself before: every
@@ -21,6 +24,9 @@ export default async function () {
   t.check('polling_diagnostics defaults to 60s', config.server.polling_diagnostics === 60000, config.server.polling_diagnostics)
   t.check('resetOnStart defaults to off', config.hadiscovery.resetOnStart === false, config.hadiscovery.resetOnStart)
   t.check('diagnostics topic comes from the template', config.topics.diagnostics === 'ialarm/alarm/diagnostics', config.topics.diagnostics)
+  t.check('mqtt tls defaults to off', config.mqtt.tls === false, config.mqtt.tls)
+  t.check('mqtt rejectUnauthorized defaults to true', config.mqtt.rejectUnauthorized === true, config.mqtt.rejectUnauthorized)
+  t.check('diagnostics network details default to off', config.diagnostics.exposeNetworkInfo === false, config.diagnostics.exposeNetworkInfo)
 
   t.section('entities published')
   const on = messages(config, false)
@@ -46,10 +52,13 @@ export default async function () {
   t.check('counters are statistics-friendly', errors.state_class === 'total_increasing')
 
   t.section('identifiers are stable (renames depend on them)')
+  // the hardcoded Italian room-name mapping was removed from cleanZoneName:
+  // a zone whose whole cleaned name matched it (here "Bagno") now keeps its
+  // own name in the unique_id. HA treats these as new entities on upgrade.
   const zoneFault = on.find(m => m.topic === 'homeassistant/binary_sensor/ialarm_zone_6/fault/config')
-  t.check('zone fault unique_id unchanged', zoneFault && zoneFault.payload.unique_id === 'ialarm_sicurezza_bagno_fault_6_v12', zoneFault && zoneFault.payload.unique_id)
+  t.check('zone fault unique_id unchanged', zoneFault && zoneFault.payload.unique_id === 'ialarm_bagno_fault_6_v12', zoneFault && zoneFault.payload.unique_id)
   const zoneId = on.find(m => m.topic === 'homeassistant/sensor/ialarm_zone_6/id/config')
-  t.check('zone id entity_id unchanged', zoneId && zoneId.payload.default_entity_id === 'sensor.sicurezza_bagno_ialarm_id_zona', zoneId && zoneId.payload.default_entity_id)
+  t.check('zone id entity_id unchanged', zoneId && zoneId.payload.default_entity_id === 'sensor.bagno_ialarm_id_zona', zoneId && zoneId.payload.default_entity_id)
   const panel = on.find(m => m.topic === 'homeassistant/alarm_control_panel/ialarm_1/config')
   t.check('alarm panel unique_id unchanged', panel && panel.payload.unique_id === 'alarm_mqtt_AABBCCDDEEFF_ialarmv2_unit', panel && panel.payload.unique_id)
   const uniqueIds = on.filter(m => m.payload && m.payload.unique_id).map(m => m.payload.unique_id)
@@ -92,6 +101,14 @@ export default async function () {
   t.check('starts offline', payload.health === 'offline', payload.health)
   t.check('no lastPollOkAt before the first read', !('lastPollOkAt' in JSON.parse(JSON.stringify(payload))))
   t.check('no credentials in the payload', !JSON.stringify(payload).includes(config.server.password))
+  t.check('no internal host:port in the payload by default', !('panelHost' in payload) && !('mqttBroker' in payload), payload)
+
+  // the host:port pairs are published only on explicit opt-in
+  const exposed = new Diagnostics({ ...config, diagnostics: { exposeNetworkInfo: true } })
+  const exposedPayload = exposed.payload()
+  t.check('host:port published on opt-in',
+    exposedPayload.panelHost === `${config.server.host}:${config.server.port}` && exposedPayload.mqttBroker === `${config.mqtt.host}:${config.mqtt.port}`,
+    exposedPayload)
 
   d.onPanelConnected()
   d.onError(new Error('boom'))
@@ -106,6 +123,28 @@ export default async function () {
   t.check('records a successful read', payload.pollOkCount === 1 && typeof payload.lastPollOkAt === 'string')
   t.check('records the queued reconnection', payload.reconnectAttempts === 1 && typeof payload.nextReconnectAt === 'string', payload.nextReconnectAt)
   t.check('timestamps are ISO8601 with a zone', /Z$/.test(payload.lastUpdated))
+
+  t.section('hassos options merge (the add-on path)')
+  // the add-on starts the bridge with --hassos /data/options.json: keys the
+  // add-on schema declares must survive readHassOsOptions, not be replaced by
+  // initDefaults. A temp options file pins that for the new options.
+  const sample = JSON.parse(fs.readFileSync(new URL('../templates/hassos.options.json', import.meta.url), 'utf8'))
+  const withNewOptions = {
+    ...sample,
+    mqtt: { ...sample.mqtt, tls: true },
+    diagnostics: { exposeNetworkInfo: true }
+  }
+  const tmpOptions = path.join(os.tmpdir(), `ialarm-mqtt-test-options-${process.pid}.json`)
+  fs.writeFileSync(tmpOptions, JSON.stringify(withNewOptions))
+  try {
+    const merged = configHandler.readHassOsOptions(tmpOptions)
+    t.check('mqtt.tls from the add-on options survives the merge', merged.mqtt.tls === true, merged.mqtt.tls)
+    t.check('mqtt.rejectUnauthorized defaults when the option omits it', merged.mqtt.rejectUnauthorized === true, merged.mqtt.rejectUnauthorized)
+    t.check('diagnostics.exposeNetworkInfo from the add-on options survives the merge',
+      merged.diagnostics.exposeNetworkInfo === true, merged.diagnostics)
+  } finally {
+    fs.unlinkSync(tmpOptions)
+  }
 
   return t.result()
 }

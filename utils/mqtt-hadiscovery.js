@@ -18,36 +18,9 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
   logger.info(`Generated alarmId: ${alarmId}`)
 
   /**
-   * Get device type from zone name for more sensible naming
-   * @param {string} zoneName - The cleaned zone name
-   * @returns {string} - More sensible device name
-   */
-  function getDeviceTypeFromZoneName (zoneName) {
-    const lower = zoneName.toLowerCase()
-
-    // Mapping per nomi più sensati
-    const deviceTypes = {
-      cucina_tavolo: 'sicurezza_cucina',
-      sala_tavolo: 'sicurezza_sala',
-      tavolo: 'sicurezza',
-      cucina: 'sicurezza_cucina',
-      sala: 'sicurezza_sala',
-      corridoio: 'pir_corridoio',
-      ingresso: 'sicurezza_ingresso',
-      bagno: 'sicurezza_bagno',
-      camera: 'sicurezza_camera',
-      studio: 'sicurezza_studio',
-      garage: 'sicurezza_garage',
-      cantina: 'sicurezza_cantina'
-    }
-
-    return deviceTypes[lower] || zoneName
-  }
-
-  /**
-   * Clean zone name - REMOVES zone prefix and duplications for clean Entity IDs
-   * @param {string} zoneName - Original zone name like "zona_2_finestra_cucina_finestra_cucina"
-   * @returns {string} - Clean name like "finestra_cucina"
+   * Clean zone name - removes zone prefix and duplications for clean Entity IDs
+   * @param {string} zoneName - Original zone name like "zone_2_window_kitchen_window_kitchen"
+   * @returns {string} - Clean name like "window_kitchen"
    */
   function cleanZoneName (zoneName) {
     logger.debug(`cleanZoneName INPUT: "${zoneName}"`)
@@ -63,7 +36,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
     cleaned = cleaned.replace(/^zona?_\d+_/, '')
     logger.debug(`cleanZoneName: After prefix removal: "${cleaned}"`)
 
-    // Step 2: Fix duplicazioni: word1_word2_word1_word2 -> word1_word2
+    // Step 2: Fix duplications: word1_word2_word1_word2 -> word1_word2
     const parts = cleaned.split('_')
     if (parts.length >= 2) {
       const half = Math.floor(parts.length / 2)
@@ -76,24 +49,9 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
       }
     }
 
-    // Step 3: Fix pattern singoli dopo aver fixato le duplicazioni
+    // Step 3: Fix single-word duplication after the full-duplication fix
     cleaned = cleaned.replace(/^(\w+)_\1$/, '$1')
     logger.debug(`cleanZoneName: After single word duplication fix: "${cleaned}"`)
-
-    // Step 4: Fix specifici per nomi italiani
-    const nameMap = {
-      finestra_ingress: 'finestra_ingresso',
-      finestra_sx_sala: 'finestra_sinistra_sala',
-      finestra_dx_sala: 'finestra_destra_sala',
-      porta_ingress: 'porta_ingresso',
-      porta_sx_sala: 'porta_sinistra_sala',
-      porta_dx_sala: 'porta_destra_sala'
-    }
-
-    cleaned = nameMap[cleaned] || cleaned
-
-    // Step 5: Applica mapping per nomi più sensati
-    cleaned = getDeviceTypeFromZoneName(cleaned)
 
     logger.debug(`cleanZoneName: FINAL RESULT: "${zoneName}" -> "${cleaned}"`)
     return cleaned
@@ -875,7 +833,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
         }
       } catch (error) {
         logger.error(`Error processing zone ${i}: ${error.message}`)
-        continue // ✅ FIX: Continua con la prossima zona invece di fallire tutto
+        continue // FIX: continue with the next zone instead of failing everything
       }
     }
 
@@ -911,7 +869,7 @@ export default function (config, zonesToConfig, reset, deviceInfo) {
       configSensorsDiagnostics().forEach(message => messages.push(message))
     }
 
-    // ✅ FIX: Filtra messaggi null/undefined
+    // FIX: filter out null/undefined messages
     const validMessages = messages.filter(msg => msg && msg.topic)
 
     logger.info(`IAlarmHaDiscovery.createMessages completed: created ${validMessages.length} valid messages out of ${messages.length} total`)

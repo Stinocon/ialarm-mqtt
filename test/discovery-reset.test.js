@@ -29,6 +29,10 @@ const scenario = async function (t, label, { on, reset, retain }) {
   const published = configs.filter(m => m.payload !== '')
   const firstEntity = broker.messages.find(m => m.topic.endsWith('/config') && m.payload !== '')
   const retainedConfigs = (await broker.retained()).filter(m => m.topic.endsWith('/config') && m.payload !== '')
+  // close the client on purpose before stopping the broker: the publisher no
+  // longer ends the client on broker errors, so a live client would otherwise
+  // keep reconnecting to the dead port for the rest of the run
+  publisher.disconnect()
   await broker.stop()
 
   // the 5s pause before publishing the entities exists only to let Home
